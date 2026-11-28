@@ -1,4 +1,3 @@
-using System.Runtime.InteropServices.JavaScript;
 using Microsoft.Data.Sqlite;
 
 namespace ProjektOI;
@@ -25,14 +24,16 @@ public class DatabaseManager
     authToken TEXT NOT NULL,
     authTokenSecret TEXT NOT NULL
  );
-               CREATE TABLE IF NOT EXISTS timetable (             
-    discordID INTEGER PRIMARY KEY,
-    name TEXT,
-    start_time TEXT NOT NULL,
-    end_time TEXT NOT NULL,
-    room_number TEXT,
-    building_name TEXT,
-    group_number TEXT
+   CREATE TABLE IF NOT EXISTS timetable (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        discordID INTEGER NOT NULL,
+        name TEXT,
+        start_time TEXT NOT NULL,
+        end_time TEXT NOT NULL,
+        room_number TEXT,
+        building_name TEXT,
+        group_number TEXT,
+        UNIQUE (discordID, start_time, end_time, name)
 );
 CREATE TABLE IF NOT EXISTS usersRequest (
     discordID INTEGER PRIMARY KEY,
@@ -48,10 +49,18 @@ CREATE TABLE IF NOT EXISTS usersRequest (
             reminderUtc TEXT NOT NULL,
             reminderSent INTEGER NOT NULL DEFAULT 0
             );
-CREATE TABLE IF NOT EXISTS grades (
+CREATE TABLE IF NOT EXISTS finalgrades (
     discordID INTEGER NOT NULL,
     hash TEXT NOT NULL,
     PRIMARY KEY (discordID, hash)
+    );
+CREATE TABLE IF NOT EXISTS testPoints (
+    discordID INTEGER NOT NULL,
+    points REAL,
+    nodeID INTEGER NOT NULL,
+    comment TEXT,
+    lastChanged TEXT,
+    PRIMARY KEY (discordID, nodeID)
     
 )";
         
@@ -215,38 +224,88 @@ CREATE TABLE IF NOT EXISTS grades (
         }
     }
 
-    public bool CheckIfUserHasGrade(ulong discordID)
+    public bool IsGradeInitialized(ulong discordID)
     {
         lock (connection)
         {
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT 1 FROM grades WHERE discordID = @discordID LIMIT 1";
+            command.CommandText = "SELECT 1 FROM finalgrades WHERE discordID = @discordID AND hash = '__init__'";
             command.Parameters.AddWithValue("@discordID", (long)discordID);
             return command.ExecuteScalar() != null;
         }
     }
 
-    public bool MarkGradeSeen(ulong discordID, string hash) //wpisuje do tabeli grades ocene jesli istnieje
+    public bool ISTestInitialized(ulong discordID)
     {
         lock (connection)
         {
             var command = connection.CreateCommand();
-            command.CommandText = "INSERT OR IGNORE INTO grades (discordID, hash) VALUES (@discordID, @hash)";
+            command.CommandText = "SELECT 1 FROM testPoints WHERE discordID = @discordID AND nodeID = -1";
             command.Parameters.AddWithValue("@discordID", (long)discordID);
-            command.Parameters.AddWithValue("@hash", hash);
-            return command.ExecuteNonQuery() > 0;
+            return command.ExecuteScalar() != null;
         }
     }
-    public bool IsGradeSeen(ulong discordID, string hash)
+    public bool IsFinalGradeSeen(ulong discordID, string hash)
     {
         lock (connection)
         {
             var command = connection.CreateCommand();
-            command.CommandText = "SELECT 1 FROM grades WHERE discordID = @discordID AND hash = @hash";
+            command.CommandText = "SELECT 1 FROM finalgrades WHERE discordID = @discordID AND hash = @hash";
             command.Parameters.AddWithValue("@discordID", (long)discordID);
             command.Parameters.AddWithValue("@hash", hash);
             return command.ExecuteScalar() != null;
         }
     }
+
+    public void MarkGradeSeen(ulong discordID, string hash)
+    {
+        lock (connection)
+        {
+            var command = connection.CreateCommand(); 
+            command.CommandText = "INSERT OR IGNORE INTO finalgrades (discordID, hash) VALUES (@discordID, @hash)"; 
+            command.Parameters.AddWithValue("@discordID", (long)discordID); 
+            command.Parameters.AddWithValue("@hash", hash); 
+            command.ExecuteNonQuery(); 
+        }
+    }
+    public (bool exists, double? points, string? comment, string? lastChanged) GetTestPoints(ulong discordID,
+        long nodeId)
+    {
+        lock (connection)
+        {
+            var command = connection.CreateCommand();
+            command.CommandText = "SELECT points, comment, lastChanged FROM testPoints WHERE discordID = @discordID AND nodeID = @nodeId";
+            command.Parameters.AddWithValue("@discordID", (long)discordID);
+            command.Parameters.AddWithValue("@nodeId", nodeId);
+            using var reader = command.ExecuteReader();
+            if (reader.Read())
+            {
+                return (true, reader.IsDBNull(0) ? null : reader.GetDouble(0),
+                    reader.IsDBNull(1) ? null : reader.GetString(1),
+                    reader.IsDBNull(2) ? null : reader.GetString(2));
+            }
+            return (false, null, null, null);
+        }
+    }
+
+    public void SaveTestPoints(ulong discordID, long nodeId, double? points, string? comment, string? lastChanged)
+    {
+        lock (connection)
+        {
+            var command = connection.CreateCommand();
+            command.CommandText = "INSERT OR REPLACE INTO testPoints (discordID, nodeID, points, comment, lastChanged) VALUES (@discordID, @nodeId, @points, @comment, @lastChanged)";
+            command.Parameters.AddWithValue("@discordID", (long)discordID);
+            command.Parameters.AddWithValue("@nodeId", nodeId);
+            command.Parameters.AddWithValue("@points", (object?)points ?? DBNull.Value);
+            command.Parameters.AddWithValue("@comment", (object?)comment ?? DBNull.Value);
+            command.Parameters.AddWithValue("@lastChanged", (object?)lastChanged ?? DBNull.Value);
+            command.ExecuteNonQuery();
+        }
+    }
     
+    public void SetTestsInitialized(ulong id) => SaveTestPoints(id, -1, null, null, null);
+    public void SetFinalGradeInitialized(ulong id) => MarkGradeSeen(id, "__init__");
+
+    
+
 }

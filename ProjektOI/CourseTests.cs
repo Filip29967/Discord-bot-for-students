@@ -6,7 +6,6 @@ namespace ProjektOI;
 
 public class CourseTests
 {
-    private const string InitMarker = "__init_tests__";
     private readonly DatabaseManager databaseManager;
     private readonly UsosClient usosClient;
     private readonly DiscordClient discordClient;
@@ -27,17 +26,19 @@ public class CourseTests
                 try { await CheckUserAsync(user); }
                 catch (Exception e) { Console.WriteLine($"Sprawdziany {user}: {Short(e.Message)}"); }
             }
-            await Task.Delay(TimeSpan.FromMinutes(7), cancellationToken);
+            await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
         }
     }
 
     private async Task CheckUserAsync(ulong discordID)
     {
-        bool firstRun = !databaseManager.IsGradeSeen(discordID, InitMarker);
+        bool firstRun = !databaseManager.ISTestInitialized(discordID);
         var json = await usosClient.GetUsersDataAsync(discordID, "services/crstests/participant", new());
+        //Console.WriteLine(json);
         var participant = JObject.Parse(json);
         var tests = participant["tests"] as JObject;
         var terms = participant["terms"] as JObject;
+     //   Console.WriteLine(terms);
         if (tests == null) return;
 
         bool allOk = true;
@@ -63,7 +64,7 @@ public class CourseTests
             }
         }
 
-        if (firstRun && allOk) databaseManager.MarkGradeSeen(discordID, InitMarker);
+        if (firstRun && allOk) databaseManager.SetTestsInitialized(discordID);
     }
 
     private async Task CheckRootAsync(ulong discordID, long rootId, string course, bool firstRun)
@@ -75,24 +76,30 @@ public class CourseTests
         });
         var names = new Dictionary<long, string>();
         CollectTasks(JObject.Parse(treeJson), names);
+        //Console.WriteLine(treeJson);
         if (names.Count == 0) return;
 
         var pointsJson = await usosClient.GetUsersDataAsync(discordID, "services/crstests/user_points", new()
         {
             ["node_ids"] = string.Join("|", names.Keys)
         });
+        Console.WriteLine(pointsJson);
 
         foreach (var point in JArray.Parse(pointsJson))
         {
-            var key = "pt|" + point.ToString(Newtonsoft.Json.Formatting.None);
-            if (databaseManager.IsGradeSeen(discordID, key)) continue;
+            long nodeId = (long)point["node_id"]!;
+            double? pts = (double?)point["points"];
+            string? comment = (string?)point["comment"];
+            string? changed = (string?)point["last_changed"];
+            var old = databaseManager.GetTestPoints(discordID, nodeId);
+            if (old.exists && old.points == pts && old.comment == comment && old.lastChanged == changed)
+            {
+                continue;
+            }
 
             if (!firstRun)
             {
-                long nodeId = (long)point["node_id"]!;
                 string task = names.GetValueOrDefault(nodeId, "?");
-                double? pts = (double?)point["points"];
-                string? comment = (string?)point["comment"];
                 var msg = $"Nowa ocena z ({course}): {task} - {pts?.ToString("0.##", CultureInfo.InvariantCulture)} pkt";
                 if (!string.IsNullOrWhiteSpace(comment)) msg += $"\nKomentarz: {comment}";
 
@@ -100,16 +107,24 @@ public class CourseTests
                 var dm = await user.CreateDmChannelAsync();
                 await dm.SendMessageAsync(msg);
             }
-            databaseManager.MarkGradeSeen(discordID, key);
+            databaseManager.SaveTestPoints(discordID, nodeId, pts, comment, changed);
         }
     }
 
     private static void CollectTasks(JToken node, Dictionary<long, string> result)
     {
         if ((string?)node["type"] == "task")
+        {
             result[(long)node["id"]!] = (string?)node["name"]?["pl"] ?? "?";
+        }
+
         if (node["subnodes_deep"] is JArray children)
-            foreach (var child in children) CollectTasks(child, result);
+        {
+            foreach (var child in children)
+            {
+                CollectTasks(child, result);
+            }
+        }
     }
 
     private static string Short(string s) => s.Length > 300 ? s[..300] : s;

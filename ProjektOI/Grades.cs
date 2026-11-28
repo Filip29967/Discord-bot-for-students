@@ -41,7 +41,7 @@ public class Grades
     {
        
         
-        bool firstRun = !databaseManager.CheckIfUserHasGrade(discordID);
+        bool firstRun = !databaseManager.IsGradeInitialized(discordID);
         var json = await usosClient.GetUsersDataAsync(discordID, "services/grades/latest", new()
         {
             ["fields"] = "value_symbol|passes|value_description|exam_id|exam_session_number|comment|date_modified|course_edition"
@@ -53,7 +53,7 @@ public class Grades
             var hash = Convert.ToHexString(SHA256.HashData(
                 Encoding.UTF8.GetBytes(grade.ToString(Newtonsoft.Json.Formatting.None))));
 
-            if (databaseManager.IsGradeSeen(discordID, hash))
+            if (databaseManager.IsFinalGradeSeen(discordID, hash))
             {
                 continue;
             }
@@ -75,7 +75,7 @@ public class Grades
 
         if (firstRun)
         {
-            databaseManager.MarkGradeSeen(discordID, "__init__");
+            databaseManager.SetFinalGradeInitialized(discordID);
         }
     }
 }
