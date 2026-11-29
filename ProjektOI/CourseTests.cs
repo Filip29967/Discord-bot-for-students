@@ -32,7 +32,7 @@ public class CourseTests
 
     private async Task CheckUserAsync(ulong discordID)
     {
-        bool firstRun = !databaseManager.ISTestInitialized(discordID);
+        bool firstRun = !databaseManager.IsTestInitialized(discordID);
         var json = await usosClient.GetUsersDataAsync(discordID, "services/crstests/participant", new());
         //Console.WriteLine(json);
         var participant = JObject.Parse(json);
@@ -83,7 +83,7 @@ public class CourseTests
         {
             ["node_ids"] = string.Join("|", names.Keys)
         });
-        Console.WriteLine(pointsJson);
+        //Console.WriteLine(pointsJson);
 
         foreach (var point in JArray.Parse(pointsJson))
         {

@@ -4,10 +4,17 @@ namespace ProjektOI;
 
 public class TestCommands
 {
-    [Command("ping")]
-    public async Task ExecutePing(CommandContext context,string? name) // ? sprawdza czy null
+    [Command("pings")]
+    public async Task ExecutePing(CommandContext context,string? name = null) 
     {
+        if (name != null)
+        {
             await context.RespondAsync($"Pong! {name}");
-            
+        }
+        else
+        {
+            await context.RespondAsync("Pong!");
+        }
+
     }
 }

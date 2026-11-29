@@ -49,11 +49,16 @@ CREATE TABLE IF NOT EXISTS usersRequest (
             reminderUtc TEXT NOT NULL,
             reminderSent INTEGER NOT NULL DEFAULT 0
             );
-CREATE TABLE IF NOT EXISTS finalgrades (
+CREATE TABLE IF NOT EXISTS finalGrades (
     discordID INTEGER NOT NULL,
-    hash TEXT NOT NULL,
-    PRIMARY KEY (discordID, hash)
-    );
+    examId INTEGER NOT NULL,
+    sessionNumber INTEGER NOT NULL,
+    valueSymbol TEXT,
+    comment TEXT,
+    dateModified TEXT,
+    course TEXT,
+    PRIMARY KEY (discordID, examId, sessionNumber)
+);
 CREATE TABLE IF NOT EXISTS testPoints (
     discordID INTEGER NOT NULL,
     points REAL,
@@ -88,8 +93,8 @@ CREATE TABLE IF NOT EXISTS testPoints (
         {
             var insertData = connection.CreateCommand();
             insertData.CommandText =
-                "INSERT INTO timetable (discordID, name, start_time, end_time, room_number, building_name, group_number) VALUES (@discordID, @name, @start_time, @end_time, @room_number, @building_name, @group_number)";
-            insertData.Parameters.AddWithValue("@discordID", discordID);
+                "INSERT OR IGNORE INTO timetable (discordID, name, start_time, end_time, room_number, building_name, group_number) VALUES (@discordID, @name, @start_time, @end_time, @room_number, @building_name, @group_number)";
+            insertData.Parameters.AddWithValue("@discordID", (long)discordID);
             insertData.Parameters.AddWithValue("@name", name);
             insertData.Parameters.AddWithValue("@start_time", start_time);
             insertData.Parameters.AddWithValue("@end_time", end_time);
@@ -228,14 +233,14 @@ CREATE TABLE IF NOT EXISTS testPoints (
     {
         lock (connection)
         {
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT 1 FROM finalgrades WHERE discordID = @discordID AND hash = '__init__'";
-            command.Parameters.AddWithValue("@discordID", (long)discordID);
-            return command.ExecuteScalar() != null;
+            var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT 1 FROM finalGrades WHERE discordID = @discordID AND examId = -1";
+            cmd.Parameters.AddWithValue("@discordID", (long)discordID);
+            return cmd.ExecuteScalar() != null;
         }
     }
 
-    public bool ISTestInitialized(ulong discordID)
+    public bool IsTestInitialized(ulong discordID)
     {
         lock (connection)
         {
@@ -245,27 +250,38 @@ CREATE TABLE IF NOT EXISTS testPoints (
             return command.ExecuteScalar() != null;
         }
     }
-    public bool IsFinalGradeSeen(ulong discordID, string hash)
+    public (bool exists, string? symbol, string? comment, string? dateModified) GetFinalGrade(ulong discordID, long examId, long session)
     {
         lock (connection)
         {
-            var command = connection.CreateCommand();
-            command.CommandText = "SELECT 1 FROM finalgrades WHERE discordID = @discordID AND hash = @hash";
-            command.Parameters.AddWithValue("@discordID", (long)discordID);
-            command.Parameters.AddWithValue("@hash", hash);
-            return command.ExecuteScalar() != null;
+            var cmd = connection.CreateCommand();
+            cmd.CommandText = "SELECT valueSymbol, comment, dateModified FROM finalGrades WHERE discordID = @discordID AND examId = @e AND sessionNumber = @s";
+            cmd.Parameters.AddWithValue("@discordID", (long)discordID);
+            cmd.Parameters.AddWithValue("@e", examId);
+            cmd.Parameters.AddWithValue("@s", session);
+            using var r = cmd.ExecuteReader();
+            if (!r.Read()) return (false, null, null, null);
+            return (true,
+                r.IsDBNull(0) ? null : r.GetString(0),
+                r.IsDBNull(1) ? null : r.GetString(1),
+                r.IsDBNull(2) ? null : r.GetString(2));
         }
     }
 
-    public void MarkGradeSeen(ulong discordID, string hash)
+    public void SaveFinalGrade(ulong discordID, long examId, long session, string? symbol, string? comment, string? dateModified, string? course)
     {
         lock (connection)
         {
-            var command = connection.CreateCommand(); 
-            command.CommandText = "INSERT OR IGNORE INTO finalgrades (discordID, hash) VALUES (@discordID, @hash)"; 
-            command.Parameters.AddWithValue("@discordID", (long)discordID); 
-            command.Parameters.AddWithValue("@hash", hash); 
-            command.ExecuteNonQuery(); 
+            var cmd = connection.CreateCommand();
+            cmd.CommandText = "INSERT OR REPLACE INTO finalGrades (discordID, examId, sessionNumber, valueSymbol, comment, dateModified, course) VALUES (@discordID, @e, @s, @v, @c, @d, @k)";
+            cmd.Parameters.AddWithValue("@discordID", (long)discordID);
+            cmd.Parameters.AddWithValue("@e", examId);
+            cmd.Parameters.AddWithValue("@s", session);
+            cmd.Parameters.AddWithValue("@v", (object?)symbol ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@c", (object?)comment ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@d", (object?)dateModified ?? DBNull.Value);
+            cmd.Parameters.AddWithValue("@k", (object?)course ?? DBNull.Value);
+            cmd.ExecuteNonQuery();
         }
     }
     public (bool exists, double? points, string? comment, string? lastChanged) GetTestPoints(ulong discordID,
@@ -304,7 +320,7 @@ CREATE TABLE IF NOT EXISTS testPoints (
     }
     
     public void SetTestsInitialized(ulong id) => SaveTestPoints(id, -1, null, null, null);
-    public void SetFinalGradeInitialized(ulong id) => MarkGradeSeen(id, "__init__");
+    public void SetFinalGradeInitialized(ulong id) => SaveFinalGrade(id, -1, -1, null, null, null, null);
 
     
 

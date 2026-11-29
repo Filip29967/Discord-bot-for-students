@@ -27,7 +27,7 @@ class Program
         // wlaczenie obslugi komend
         builder.UseCommands((provider, extension) =>
         {
-            extension.AddCommands([typeof(AuthCommands),typeof(TaskCommands)]);
+            extension.AddCommands([typeof(AuthCommands),typeof(TaskCommands),typeof(TestCommands)]);
             var slashCommandProcessor = new SlashCommandProcessor(new SlashCommandConfiguration());
             extension.AddProcessor(slashCommandProcessor);
         });
