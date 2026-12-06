@@ -88,7 +88,7 @@ public class CourseTests
         foreach (var point in JArray.Parse(pointsJson))
         {
             long nodeId = (long)point["node_id"]!;
-            double? pts = (double?)point["points"];
+            string? pts = (string?)point["points"];
             string? comment = (string?)point["comment"];
             string? changed = (string?)point["last_changed"];
             var old = databaseManager.GetTestPoints(discordID, nodeId);
@@ -100,7 +100,7 @@ public class CourseTests
             if (!firstRun)
             {
                 string task = names.GetValueOrDefault(nodeId, "?");
-                var msg = $"Nowa ocena z ({course}): {task} - {pts?.ToString("0.##", CultureInfo.InvariantCulture)} pkt";
+                var msg = $"Nowa ocena z ({course}): {task} - {pts} pkt";
                 if (!string.IsNullOrWhiteSpace(comment)) msg += $"\nKomentarz: {comment}";
 
                 var user = await discordClient.GetUserAsync(discordID);
