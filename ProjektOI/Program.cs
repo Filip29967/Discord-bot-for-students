@@ -13,6 +13,7 @@ class Program
         await reader.ReadJSON(); //odczyt parametrow z pliku json
         DatabaseManager db = new DatabaseManager();
         db.CreateDatabase();
+        var usos = new UsosClient(db,reader);
         // Tworzenie klienta
         var builder = DiscordClientBuilder.CreateDefault(
             reader.Token,
@@ -23,11 +24,14 @@ class Program
         {
             services.AddSingleton(db);
             services.AddSingleton(reader);
+            services.AddSingleton(usos);
+            
+            
         });
         // wlaczenie obslugi komend
         builder.UseCommands((provider, extension) =>
         {
-            extension.AddCommands([typeof(AuthCommands),typeof(TaskCommands),typeof(TestCommands)]);
+            extension.AddCommands([typeof(AuthCommands),typeof(TaskCommands),typeof(TestCommands),typeof(TimetableCommands)]);
             var slashCommandProcessor = new SlashCommandProcessor(new SlashCommandConfiguration());
             extension.AddProcessor(slashCommandProcessor);
         });
@@ -35,7 +39,6 @@ class Program
         var disocordClient = builder.Build();
         // connect z serwerem discord
         await disocordClient.ConnectAsync();
-        var usos = new UsosClient(db,reader);
         _ = Task.Run(() => new Grades(db, usos, disocordClient).RunAsync());
         _ = Task.Run(() => new CourseTests(db, usos, disocordClient).RunAsync());
         var reminder = new ReminderManager(db, disocordClient);
