@@ -26,7 +26,8 @@ public class DatabaseManager
     authTokenSecret TEXT NOT NULL
  );
                CREATE TABLE IF NOT EXISTS timetable (             
-    discordID INTEGER PRIMARY KEY,
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    discordID INTEGER NOT NULL,
     name TEXT,
     start_time TEXT NOT NULL,
     end_time TEXT NOT NULL,
@@ -248,5 +249,30 @@ CREATE TABLE IF NOT EXISTS grades (
             return command.ExecuteScalar() != null;
         }
     }
-    
+    public List<TimetableEntry> GetUserTimetable(ulong discordID)
+    {
+        lock (connection)
+        {
+            var entries = new List<TimetableEntry>();
+            var selectData = connection.CreateCommand();
+            selectData.CommandText =
+                "SELECT name, start_time, end_time, room_number, building_name FROM timetable WHERE discordID = @discordID";
+            selectData.Parameters.AddWithValue("@discordID", (long)discordID);
+
+            using var reader = selectData.ExecuteReader();
+            while (reader.Read())
+            {
+                entries.Add(new TimetableEntry
+                {
+                    Name = reader.IsDBNull(0) ? "Zajęcia" : reader.GetString(0),
+                    StartTime = DateTime.Parse(reader.GetString(1)),
+                    EndTime = DateTime.Parse(reader.GetString(2)),
+                    RoomNumber = reader.IsDBNull(3) ? null : reader.GetString(3),
+                    BuildingName = reader.IsDBNull(4) ? null : reader.GetString(4)
+                });
+            }
+            return entries;
+        }
+    }
+
 }
