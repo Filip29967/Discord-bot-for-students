@@ -142,10 +142,9 @@ CREATE TABLE IF NOT EXISTS testPoints (
                 requestToken = reader.GetString(0);
                 requestTokenSecret = reader.GetString(1);
             }
-            string requestTokenDecrypted = dataEncryptor.Decrypt(requestToken);
-            string requestTokenSecretDecrypted = dataEncryptor.Decrypt(requestTokenSecret);
+            
 
-            return (requestTokenDecrypted, requestTokenSecretDecrypted);
+            return (Dec(requestToken), Dec(requestTokenSecret));
         }
     }
     public (string? authToken, string? authTokenSecret) SelectUsersData(ulong discordID)
@@ -164,10 +163,8 @@ CREATE TABLE IF NOT EXISTS testPoints (
                 authToken = reader.GetString(0);
                 authTokenSecret = reader.GetString(1);
             }
-            string authTokenDecrypted = dataEncryptor.Decrypt(authToken);
-            string authTokenSecretDecrypted = dataEncryptor.Decrypt(authTokenSecret);
 
-            return (authTokenDecrypted, authTokenSecretDecrypted);
+            return (Dec(authToken), Dec(authTokenSecret));
         }
     }
 
@@ -273,7 +270,7 @@ CREATE TABLE IF NOT EXISTS testPoints (
             using var r = cmd.ExecuteReader();
             if (!r.Read()) return (false, null, null, null);
             return (true,
-                dataEncryptor.Decrypt(r.IsDBNull(0) ? null : r.GetString(0)),
+                Dec(r.IsDBNull(0) ? null : r.GetString(0)),
                 r.IsDBNull(1) ? null : r.GetString(1),
                 r.IsDBNull(2) ? null : r.GetString(2));
         }
@@ -283,7 +280,7 @@ CREATE TABLE IF NOT EXISTS testPoints (
     {
         lock (connection)
         {
-            string symbolEncrypted = dataEncryptor.Encrypt(symbol);
+            string? symbolEncrypted = Enc(symbol);
             var cmd = connection.CreateCommand();
             cmd.CommandText = "INSERT OR REPLACE INTO finalGrades (discordID, examId, sessionNumber, valueSymbol, comment, dateModified, course) VALUES (@discordID, @e, @s, @v, @c, @d, @k)";
             cmd.Parameters.AddWithValue("@discordID", (long)discordID);
@@ -308,7 +305,7 @@ CREATE TABLE IF NOT EXISTS testPoints (
             using var reader = command.ExecuteReader();
             if (reader.Read())
             {
-                return (true, dataEncryptor.Decrypt(reader.IsDBNull(0) ? null : reader.GetString(0)),
+                return (true, Dec(reader.IsDBNull(0) ? null : reader.GetString(0)),
                     reader.IsDBNull(1) ? null : reader.GetString(1),
                     reader.IsDBNull(2) ? null : reader.GetString(2));
             }
@@ -320,7 +317,7 @@ CREATE TABLE IF NOT EXISTS testPoints (
     {
         lock (connection)
         {
-            string pointsEncrypted = dataEncryptor.Encrypt(points);
+            string? pointsEncrypted = Enc(points);
             var command = connection.CreateCommand();
             command.CommandText = "INSERT OR REPLACE INTO testPoints (discordID, nodeID, points, comment, lastChanged) VALUES (@discordID, @nodeId, @points, @comment, @lastChanged)";
             command.Parameters.AddWithValue("@discordID", (long)discordID);
@@ -334,6 +331,8 @@ CREATE TABLE IF NOT EXISTS testPoints (
     
     public void SetTestsInitialized(ulong id) => SaveTestPoints(id, -1, null, null, null);
     public void SetFinalGradeInitialized(ulong id) => SaveFinalGrade(id, -1, -1, null, null, null, null);
+    private string? Enc(string? s) => s == null ? null : dataEncryptor.Encrypt(s);
+    private string? Dec(string? s) => s == null ? null : dataEncryptor.Decrypt(s);
 
     
 

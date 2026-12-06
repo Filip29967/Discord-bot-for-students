@@ -26,7 +26,7 @@ public class CourseTests
                 try { await CheckUserAsync(user); }
                 catch (Exception e) { Console.WriteLine($"Sprawdziany {user}: {Short(e.Message)}"); }
             }
-            await Task.Delay(TimeSpan.FromMinutes(1), cancellationToken);
+            await Task.Delay(TimeSpan.FromMinutes(7), cancellationToken);
         }
     }
 
