@@ -6,6 +6,7 @@ public class JSONReader
     public string Token { get; set; }
     public string CustomerKey { get; set; }
     public string CustomerSecret { get; set; }
+    public string Key { get; set; }
 
     public async Task ReadJSON()
     {
@@ -16,6 +17,7 @@ public class JSONReader
             Token = data.Token;
             CustomerKey = data.CustomerKey;
             CustomerSecret = data.CustomerSecret;
+            Key = data.Key;
         }
     }
 }

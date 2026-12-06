@@ -11,7 +11,8 @@ class Program
     {
         JSONReader reader = new JSONReader(); 
         await reader.ReadJSON(); //odczyt parametrow z pliku json
-        DatabaseManager db = new DatabaseManager();
+        var dataEncryptor = new DataEncryptor(reader);
+        DatabaseManager db = new DatabaseManager(dataEncryptor);
         db.CreateDatabase();
         var usos = new UsosClient(db,reader);
         // Tworzenie klienta
